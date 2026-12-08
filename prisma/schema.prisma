@@ -1,0 +1,317 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Hospital {
+  id                 String    @id @default(uuid()) @db.Uuid
+  name               String
+  code               String    @unique
+  registrationNumber String?   @map("registration_number")
+  abdmHfrId          String?   @map("abdm_hfr_id")
+  address            String?
+  city               String?
+  state              String?
+  pinCode            String?   @map("pin_code")
+  phone              String?
+  email              String?
+  gstNumber          String?   @map("gst_number")
+  currency           String    @default("INR")
+  timezone           String    @default("Asia/Kolkata")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  deletedAt          DateTime? @map("deleted_at")
+
+  branches    Branch[]
+  departments Department[]
+  users       User[]
+  patients    Patient[]
+  doctors     Doctor[]
+  invoices    Invoice[]
+
+  @@map("hospitals")
+}
+
+model Branch {
+  id         String   @id @default(uuid()) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  name       String
+  code       String
+  address    String?
+  city       String?
+  state      String?
+  pinCode    String?  @map("pin_code")
+  phone      String?
+  email      String?
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id])
+
+  @@unique([hospitalId, code])
+  @@map("branches")
+}
+
+model Department {
+  id          String   @id @default(uuid()) @db.Uuid
+  hospitalId  String   @map("hospital_id") @db.Uuid
+  branchId    String?  @map("branch_id") @db.Uuid
+  name        String
+  code        String
+  floorWing   String?  @map("floor_wing")
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id])
+
+  @@unique([hospitalId, code])
+  @@map("departments")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  hospitalId  String   @map("hospital_id") @db.Uuid
+  name        String
+  code        String
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users           User[]
+  rolePermissions RolePermission[]
+
+  @@unique([hospitalId, code])
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(uuid()) @db.Uuid
+  code        String @unique
+  module      String
+  action      String
+  description String?
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  hospitalId     String    @map("hospital_id") @db.Uuid
+  branchId       String?   @map("branch_id") @db.Uuid
+  roleId         String    @map("role_id") @db.Uuid
+  fullName       String    @map("full_name")
+  email          String    @unique
+  phone          String?
+  passwordHash   String    @map("password_hash")
+  mfaEnabled     Boolean   @default(false) @map("mfa_enabled")
+  avatarUrl      String?   @map("avatar_url")
+  status         String    @default("ACTIVE")
+  lastLoginAt    DateTime? @map("last_login_at")
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  hospital Hospital      @relation(fields: [hospitalId], references: [id])
+  role     Role          @relation(fields: [roleId], references: [id])
+  sessions UserSession[]
+
+  @@index([hospitalId, status])
+  @@map("users")
+}
+
+model UserSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  ipAddress String?   @map("ip_address")
+  userAgent String?   @map("user_agent")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_sessions")
+}
+
+model Employee {
+  id             String   @id @default(uuid()) @db.Uuid
+  hospitalId     String   @map("hospital_id") @db.Uuid
+  branchId       String?  @map("branch_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  departmentId   String?  @map("department_id") @db.Uuid
+  employeeCode   String   @map("employee_code")
+  fullName       String   @map("full_name")
+  designation    String
+  employmentType String   @default("FULL_TIME") @map("employment_type")
+  joiningDate    DateTime @map("joining_date")
+  baseSalary     Decimal  @default(0) @map("base_salary") @db.Decimal(12, 2)
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([hospitalId, employeeCode])
+  @@map("employees")
+}
+
+model Doctor {
+  id                 String   @id @default(uuid()) @db.Uuid
+  hospitalId         String   @map("hospital_id") @db.Uuid
+  branchId           String?  @map("branch_id") @db.Uuid
+  userId             String?  @map("user_id") @db.Uuid
+  employeeId         String?  @map("employee_id") @db.Uuid
+  departmentId       String   @map("department_id") @db.Uuid
+  fullName           String   @map("full_name")
+  registrationNumber String   @map("registration_number")
+  hprId              String?  @map("hpr_id")
+  qualification      String
+  specialization     String
+  experienceYears    Int      @default(0) @map("experience_years")
+  consultationFee    Decimal  @default(500) @map("consultation_fee") @db.Decimal(10, 2)
+  followUpFee        Decimal  @default(300) @map("follow_up_fee") @db.Decimal(10, 2)
+  slotDurationMins   Int      @default(15) @map("slot_duration_mins")
+  phone              String?
+  email              String?
+  status             String   @default("AVAILABLE")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id])
+
+  @@unique([hospitalId, registrationNumber])
+  @@map("doctors")
+}
+
+model DoctorSchedule {
+  id          String  @id @default(uuid()) @db.Uuid
+  doctorId    String  @map("doctor_id") @db.Uuid
+  branchId    String  @map("branch_id") @db.Uuid
+  dayOfWeek   Int     @map("day_of_week")
+  startTime   String  @map("start_time")
+  endTime     String  @map("end_time")
+  maxPatients Int     @default(24) @map("max_patients")
+  isActive    Boolean @default(true) @map("is_active")
+
+  @@map("doctor_schedules")
+}
+
+model Patient {
+  id                       String    @id @default(uuid()) @db.Uuid
+  hospitalId               String    @map("hospital_id") @db.Uuid
+  branchId                 String?   @map("branch_id") @db.Uuid
+  uhid                     String
+  fullName                 String    @map("full_name")
+  photoUrl                 String?   @map("photo_url")
+  dateOfBirth              DateTime? @map("date_of_birth")
+  ageYears                 Int?      @map("age_years")
+  gender                   String
+  bloodGroup               String?   @map("blood_group")
+  mobile                   String
+  alternateMobile          String?   @map("alternate_mobile")
+  email                    String?
+  address                  String?
+  city                     String?
+  state                    String?
+  pinCode                  String?   @map("pin_code")
+  abhaNumber               String?   @map("abha_number")
+  patientCategory          String    @default("GENERAL") @map("patient_category")
+  insuranceProvider        String?   @map("insurance_provider")
+  insurancePolicyNo        String?   @map("insurance_policy_no")
+  allergiesSummary         String?   @map("allergies_summary")
+  chronicConditions        String?   @map("chronic_conditions")
+  currentMedications       String?   @map("current_medications")
+  emergencyContactName     String?   @map("emergency_contact_name")
+  emergencyContactPhone    String?   @map("emergency_contact_phone")
+  emergencyContactRelation String?   @map("emergency_contact_relation")
+  guardianName             String?   @map("guardian_name")
+  status                   String    @default("ACTIVE")
+  consentSms               Boolean   @default(true) @map("consent_sms")
+  consentWhatsapp          Boolean   @default(true) @map("consent_whatsapp")
+  consentEmail             Boolean   @default(true) @map("consent_email")
+  registeredAt             DateTime  @default(now()) @map("registered_at")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+  deletedAt                DateTime? @map("deleted_at")
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id])
+
+  @@unique([hospitalId, uhid])
+  @@index([hospitalId, mobile])
+  @@index([hospitalId, fullName])
+  @@map("patients")
+}
+
+model Appointment {
+  id                 String   @id @default(uuid()) @db.Uuid
+  hospitalId         String   @map("hospital_id") @db.Uuid
+  branchId           String?  @map("branch_id") @db.Uuid
+  appointmentNo      String   @map("appointment_no")
+  patientId          String   @map("patient_id") @db.Uuid
+  doctorId           String   @map("doctor_id") @db.Uuid
+  departmentId       String   @map("department_id") @db.Uuid
+  appointmentDate    DateTime @map("appointment_date") @db.Date
+  slotTime           String   @map("slot_time")
+  appointmentType    String   @default("IN_PERSON") @map("appointment_type")
+  tokenNumber        Int?     @map("token_number")
+  consultationFee    Decimal  @default(0) @map("consultation_fee") @db.Decimal(10, 2)
+  status             String   @default("BOOKED")
+  reason             String?
+  cancellationReason String?  @map("cancellation_reason")
+  notes              String?
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@unique([hospitalId, appointmentNo])
+  @@index([hospitalId, appointmentDate, doctorId])
+  @@map("appointments")
+}
+
+model Invoice {
+  id             String   @id @default(uuid()) @db.Uuid
+  hospitalId     String   @map("hospital_id") @db.Uuid
+  branchId       String?  @map("branch_id") @db.Uuid
+  invoiceNo      String   @map("invoice_no")
+  patientId      String   @map("patient_id") @db.Uuid
+  visitId        String?  @map("visit_id") @db.Uuid
+  admissionId    String?  @map("admission_id") @db.Uuid
+  category       String
+  subtotal       Decimal  @db.Decimal(12, 2)
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(12, 2)
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(12, 2)
+  paidAmount     Decimal  @default(0) @map("paid_amount") @db.Decimal(12, 2)
+  balanceDue     Decimal  @default(0) @map("balance_due") @db.Decimal(12, 2)
+  status         String   @default("UNPAID")
+  issuedAt       DateTime @default(now()) @map("issued_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id])
+
+  @@unique([hospitalId, invoiceNo])
+  @@map("invoices")
+}
